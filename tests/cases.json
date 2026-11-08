@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "default": [
+    "unit"
+  ],
+  "defaults": {},
+  "cases": [
+    {
+      "name": "docs",
+      "suite": "unit",
+      "command": [
+        "{python}",
+        "tests/docs_checks.py",
+        "--nvim",
+        "{nvim}"
+      ],
+      "files": [
+        "tests/docs_checks.py"
+      ],
+      "timeout": 60
+    },
+    {
+      "name": "runner-contracts",
+      "suite": "unit",
+      "command": [
+        "{python}",
+        "tests/runner_checks.py"
+      ],
+      "files": [
+        "tests/runner_checks.py"
+      ],
+      "timeout": 120
+    },
+    {
+      "name": "command_ownership",
+      "suite": "unit",
+      "command": [
+        "{nvim}",
+        "--headless",
+        "-u",
+        "NONE",
+        "-i",
+        "NONE",
+        "--noplugin",
+        "-l",
+        "tests/command_ownership.lua"
+      ],
+      "files": [
+        "tests/command_ownership.lua"
+      ],
+      "timeout": 90
+    },
+    {
+      "name": "python",
+      "suite": "unit",
+      "command": [
+        "{nvim}",
+        "--headless",
+        "-u",
+        "NONE",
+        "-i",
+        "NONE",
+        "-l",
+        "tests/python.lua"
+      ],
+      "files": [
+        "tests/python.lua"
+      ],
+      "env": {
+        "PYTHON_TEST_DIR": "{tmp}"
+      },
+      "timeout": 90
+    },
+    {
+      "name": "picker_components",
+      "suite": "integration",
+      "command": [
+        "{nvim}",
+        "--headless",
+        "-u",
+        "NONE",
+        "-i",
+        "NONE",
+        "--noplugin",
+        "-n",
+        "-l",
+        "tests/picker_components.lua"
+      ],
+      "files": [
+        "tests/picker_components.lua"
+      ],
+      "requires": [
+        "path:{root}/../selection-tools.nvim/lua"
+      ],
+      "timeout": 90
+    }
+  ],
+  "support": {
+    "tests/run.sh": "Stable shell entry point for tests/run.py"
+  },
+  "manual": {},
+  "fixtures": {
+    "selection-tools.nvim": {
+      "repository": "Jacky-Lzx/selection-tools.nvim",
+      "revision": "6685844c034e1cab37de786ebbc1d0e673a87196",
+      "path": "{root}/../selection-tools.nvim"
+    }
+  }
+}

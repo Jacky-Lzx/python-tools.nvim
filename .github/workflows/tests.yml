@@ -1,0 +1,40 @@
+name: Tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        neovim: [v0.11.5, v0.12.6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          version: ${{ matrix.neovim }}
+          neovim: true
+      - uses: JohnnyMorganz/stylua-action@v4
+        with:
+          token: ${{ github.token }}
+          version: v2.6.0
+          args: --check lua tests
+      - name: Install pinned sibling fixtures
+        run: python3 tests/run.py fixtures
+      - name: Registered unit tests
+        run: sh tests/run.sh default --locked --output "$RUNNER_TEMP/test-results"
+      - name: Picker component integration
+        run: python3 tests/run.py integration --filter picker_components --locked --output "$RUNNER_TEMP/component-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-${{ matrix.neovim }}
+          path: |
+            ${{ runner.temp }}/test-results
+            ${{ runner.temp }}/component-results
+          if-no-files-found: ignore

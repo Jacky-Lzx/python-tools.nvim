@@ -1,0 +1,177 @@
+*python-tools.txt*	Project Python environments and interpreter selection.
+
+==============================================================================
+CONTENTS                                                        *python-tools*
+
+  Quick start          |python-tools-quickstart|
+  Commands             |python-tools-commands|
+  Options              |python-tools-options|
+  Lua API              |python-tools-api|
+  Lifecycle            |python-tools-lifecycle|
+  Storage and migration |python-tools-storage|
+  Troubleshooting      |python-tools-troubleshooting|
+
+==============================================================================
+QUICK START                                         *python-tools-quickstart*
+
+Requires Neovim 0.11+. No required plugin dependencies. Configure
+independently of workspace session saving: >lua
+    require('python_tools').setup({})
+<
+Use `:PythonEnv` to discover and select an environment for the current
+project. An installed selection-tools.nvim supplies the picker;
+`vim.ui.select` is the fallback. No mappings are installed. Full installation
+examples are in README.md.
+
+Automatic resolution prefers a valid explicit selection, project `.venv`,
+`venv` and `env`, then inherited `VIRTUAL_ENV` and `CONDA_PREFIX`. Selecting
+'system' explicitly uses Python from PATH. Invalid selections and corrupt
+records fall back without preventing file opening.
+
+Project roots use the nearest Python marker or .git, falling back to the
+source file's directory or cwd for an unnamed buffer. Markers are
+pyrightconfig.json, pyproject.toml, setup.py, setup.cfg, requirements.txt and
+Pipfile. An explicit `root` overrides detection. Python executable paths
+retain virtualenv symlinks.
+
+==============================================================================
+COMMANDS                                             *python-tools-commands*
+
+                                                               *:PythonEnv*
+`:PythonEnv [path]`
+    Open the picker, or select a virtualenv directory or Python executable.
+    Discovery scans in scheduled batches without running project scripts.
+    Choosing an item retains the originating project even if the buffer
+    changes.
+
+`:PythonEnv system`
+    Use Python from PATH, preferring python3 to python.
+
+`:PythonEnv!`
+    Clear the project override and resume automatic environment resolution.
+    With default storage, this also clears the project's legacy record.
+
+The command is available after `setup()`. Cancelling the picker keeps the
+current selection. A custom picker uses the `vim.ui.select` contract.
+
+==============================================================================
+OPTIONS                                               *python-tools-options*
+
+Pass options to `require('python_tools').setup()`: >lua
+    require('python_tools').setup({
+      directory = vim.fn.stdpath('state') .. '/python-tools',
+      search_paths = {
+        '~/.virtualenvs',
+        '~/.cache/pypoetry/virtualenvs',
+        '~/Library/Caches/pypoetry/virtualenvs',
+        '~/.pyenv/versions',
+        '~/.conda/envs',
+        '~/miniconda3/envs',
+        '~/anaconda3/envs',
+      },
+      search_depth = 3,
+      max_directories = 3000,
+    })
+<
+The example shows default values. Explicitly setting `directory` opts out of
+legacy storage fallback, even when it equals the default path.
+
+`search_paths` replaces the default list; pass `{}` to clear it. Discovery
+also checks the current project, inherited environments, WORKON_HOME,
+PYENV_ROOT, POETRY_CACHE_DIR and ~/.conda/environments.txt. It skips
+dependencies within found environments, executes no project scripts and
+installs nothing. Limits appear in the picker title; paths can always be
+entered manually.
+
+`search_depth` and `max_directories` must be nonnegative integers. An optional
+`picker` function replaces the selection-tools.nvim / `vim.ui.select` picker.
+The selection-tools picker uses shared path component defaults.
+
+==============================================================================
+LUA API                                                   *python-tools-api*
+
+>lua
+    local python = require('python_tools')
+    local root = python.root({ buf = 0 })
+    local executable = python.current({ root = root })
+    local environment = python.environment({ root = root })
+    local info = python.info({ root = root })
+<
+`root(opts)`, `current(opts)`, `environment(opts)` and `info(opts)` accept
+`{ buf = bufnr }` or `{ root = project_root }`. The current buffer is the
+default. `current()` returns an interpreter or nil for the caller's system
+fallback. `environment()` returns a fresh child-process environment table:
+PATH is prefixed with the interpreter directory, and virtualenv/Conda metadata
+sets VIRTUAL_ENV or CONDA_PREFIX while clearing the other variable. Without an
+interpreter, it returns `{}`. Neovim's global environment is never changed.
+
+`info()` returns a fresh snapshot containing `root`, `python` and `source`,
+plus `path`, `kind` and `name` when an interpreter is available. Sources are
+selection, system, project:<directory>, env:<variable> and none. Inspection
+uses the same resolution as `current()`, without discovery, subprocesses or
+storage writes.
+
+`set(path, opts)` selects one project's environment or the 'system'
+interpreter. `set(nil, opts)` clears the override. Both persist the change and
+emit the |User| event `PythonEnvironmentChanged` with `root`, `python` and
+`environment` in `ev.data`. Other projects retain their selections.
+
+`select(opts)` opens the picker after discovery. It accepts `buf`, `root`,
+`picker` and an optional `on_done(python)` callback after a selection attempt.
+Cancellation leaves state unchanged and does not call `on_done`.
+`discover(opts, callback)` returns a handle with `cancel()`. Its callback
+receives sorted environment items and `{ root = root, truncated = boolean }`.
+
+LSP, task and DAP adapters consume these APIs and the change event. This
+plugin does not start language servers or tasks. Keep debugpy's host
+interpreter separate from the selected project interpreter.
+
+==============================================================================
+LIFECYCLE                                             *python-tools-lifecycle*
+
+`setup(opts)` validates options, cancels pending discovery, replaces the
+options and in-memory selection cache, and registers `:PythonEnv`. Repeated
+setup is supported. It does not scan environments or create the selection
+store. `disable()` cancels pending discovery and removes the plugin-owned
+command. Saved selections and environment inspection remain available.
+`enable()` resumes with retained options. `dispose()` cancels discovery,
+removes the command and resets options/cache without deleting saved choices.
+Repeated disposal is safe. User replacements of `:PythonEnv` are preserved;
+setup reports a command conflict rather than overwriting them.
+
+==============================================================================
+STORAGE AND MIGRATION                                   *python-tools-storage*
+
+Selections are private JSON files under `stdpath('state')/python-tools`, keyed
+by the SHA-256 of each canonical project root. New records are written through
+private temporary files and atomic renames. Persistence creates the directory
+only when saving a selection.
+
+With no explicit `directory`, a missing new record falls back to the original
+`stdpath('state')/workspace-tools/python` record. Reading or inspecting it
+does not copy or modify it. New selections take precedence. A corrupt new
+record falls back to automatic resolution rather than reviving an older
+selection. Clearing an override removes both records for that project, so an
+old selection cannot reappear. An explicit custom directory is entirely
+independent.
+
+The former module `workspace_tools.environments.python` and command
+`:WorkspacePython` have moved here. Update callers to `python_tools`,
+`:PythonEnv` and `PythonEnvironmentChanged`. A configuration-owned alias such
+as `:VenvSelect` can forward to `:PythonEnv`. Workspace session management is
+independent and does not require this plugin.
+
+==============================================================================
+TROUBLESHOOTING                                 *python-tools-troubleshooting*
+
+If `:PythonEnv` is unavailable, call `require('python_tools').setup({})` or
+load the Python plugin through your package manager. Use
+`:lua vim.print(require('python_tools').info())` to inspect the current
+project, interpreter and resolution source without running discovery.
+
+If no environment is found, enter an executable or environment path manually,
+add discovery roots via `search_paths`, or select 'system'. This component
+does not install Poetry/Conda, source shell activation scripts or handle PEP
+723.
+
+vim:tw=78:ts=8:noet:ft=help:norl:
